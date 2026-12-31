@@ -76,59 +76,6 @@ private fun RecipeBookApp() {
 }
 
 @Composable
-private fun RecipeHome(recipes: List<Recipe>, onCreate: () -> Unit, onSettings: () -> Unit) {
-    var query by remember { mutableStateOf("") }
-    Column(Modifier.fillMaxSize()) {
-        Column(
-            Modifier.fillMaxWidth().background(Color(0xFF777777)).padding(start = 22.dp, end = 22.dp, top = 28.dp, bottom = 22.dp)
-        ) {
-            Text("Рецепты", color = Color.White, fontSize = 30.sp, fontWeight = FontWeight.Bold)
-            Spacer(Modifier.height(16.dp))
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
-                Text("${recipes.size} saved", color = Color.White.copy(alpha = .85f), fontSize = 14.sp)
-                OutlinedButton(onClick = {}, shape = RoundedCornerShape(30.dp), border = BorderStroke(1.dp, Color.White.copy(.55f)), colors = ButtonDefaults.outlinedButtonColors(contentColor = Color.White)) {
-                    Text("↥  Import", fontSize = 14.sp)
-                }
-            }
-        }
-        Column(Modifier.weight(1f).fillMaxWidth().padding(horizontal = 16.dp)) {
-            Spacer(Modifier.height(16.dp))
-            Row(
-                Modifier.fillMaxWidth().height(54.dp).clip(RoundedCornerShape(22.dp)).background(Color(0xFFD88A58)).padding(horizontal = 16.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text("⌕", fontSize = 28.sp, color = Navy)
-                Spacer(Modifier.width(12.dp))
-                BasicTextField(value = query, onValueChange = { query = it }, modifier = Modifier.weight(1f), singleLine = true, textStyle = androidx.compose.ui.text.TextStyle(color = Color.White, fontSize = 16.sp), decorationBox = { inner ->
-                    if (query.isEmpty()) Text("Пошук рецептів...", color = Color.White.copy(.85f), fontSize = 16.sp)
-                    inner()
-                })
-            }
-            Spacer(Modifier.height(14.dp))
-            val filtered = recipes.filter { it.name.contains(query, ignoreCase = true) }
-            LazyVerticalGrid(columns = GridCells.Fixed(2), modifier = Modifier.weight(1f), contentPadding = PaddingValues(bottom = 18.dp), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                items(filtered) { recipe -> RecipeCard(recipe) }
-            }
-        }
-        Box(Modifier.fillMaxWidth().height(78.dp), contentAlignment = Alignment.Center) {
-            Row(
-                Modifier.fillMaxWidth().padding(horizontal = 24.dp).height(58.dp).clip(RoundedCornerShape(36.dp))
-                    .background(Panel).border(1.dp, Color(0xFF777B80), RoundedCornerShape(36.dp)).padding(horizontal = 26.dp),
-                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween
-            ) {
-                Text("♨", color = Color.White, fontSize = 25.sp, modifier = Modifier.clickable { })
-                Spacer(Modifier.width(56.dp))
-                Text("⚙", color = Color.White, fontSize = 25.sp, modifier = Modifier.clickable { onSettings() })
-            }
-            Box(
-                Modifier.size(64.dp).clip(CircleShape).background(Orange).border(3.dp, Cream, CircleShape).clickable { onCreate() },
-                contentAlignment = Alignment.Center
-            ) { Text("+", color = Color.White, fontSize = 36.sp, fontWeight = FontWeight.Light) }
-        }
-    }
-}
-
-@Composable
 private fun RecipeCard(recipe: Recipe) {
     Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(Color.White)) {
         if (recipe.photo != null) {
