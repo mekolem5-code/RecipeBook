@@ -8,6 +8,10 @@ import androidx.activity.compose.setContent
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.*
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.ui.platform.LocalContext
+import org.json.JSONArray
+import org.json.JSONObject
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
@@ -45,6 +49,12 @@ private val Cream = Color(0xFF000000)
 private val Navy = Color(0xFFEDEDED)
 
 private data class Recipe(val name: String, val photo: Uri? = null, val ingredients: List<String> = emptyList(), val steps: List<String> = emptyList())
+private fun loadRecipes(c: android.content.Context): List<Recipe> = try {
+ val a=JSONArray(c.getSharedPreferences("recipe_book",0).getString("recipes","[]") ?: "[]")
+ (0 until a.length()).map { i -> val o=a.getJSONObject(i); Recipe(o.optString("name"),o.optString("photo").takeIf{it.isNotBlank()}?.let{Uri.parse(it)},o.optJSONArray("ingredients").strings(),o.optJSONArray("steps").strings()) }
+} catch(_:Exception){ emptyList() }
+private fun JSONArray?.strings(): List<String> = if(this==null) emptyList() else (0 until length()).map{optString(it)}
+private fun saveRecipes(c:android.content.Context,rs:List<Recipe>){ val a=JSONArray(); rs.forEach{r->a.put(JSONObject().put("name",r.name).put("photo",r.photo?.toString() ?: "").put("ingredients",JSONArray(r.ingredients)).put("steps",JSONArray(r.steps)))}; c.getSharedPreferences("recipe_book",0).edit().putString("recipes",a.toString()).apply() }
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -57,58 +67,58 @@ class MainActivity : ComponentActivity() {
 
 @Composable
 private fun RecipeBookApp() {
-    var page by remember { mutableStateOf("recipes") }
-    val recipes = remember { mutableStateListOf<Recipe>() }
-    MaterialTheme {
-        Box(Modifier.fillMaxSize().background(Color.Black)) {
-            when (page) {
-                "create" -> CreateRecipeScreen(
-                    onBack = { page = "recipes" },
-                    onSave = { recipe -> recipes.add(0, recipe); page = "recipes" }
-                )
-                "settings" -> SettingsScreen(onBack = { page = "recipes" })
-                else -> RecipeHome(recipes, onCreate = { page = "create" }, onSettings = { page = "settings" })
-            }
-        }
-    }
+ val ctx=LocalContext.current
+ val recipes=remember{mutableStateListOf<Recipe>().apply{addAll(loadRecipes(ctx))}}
+ var page by remember{mutableStateOf("recipes")}
+ var edit by remember{mutableIntStateOf(-1)}
+ var selected by remember{mutableStateOf<Recipe?>(null)}
+ fun persist(){saveRecipes(ctx,recipes)}
+ MaterialTheme { Box(Modifier.fillMaxSize().background(Color.Black)) {
+  when(page){
+   "create"->CreateRecipeScreen(null,{page="recipes"}){r->recipes.add(0,r);persist();page="recipes"}
+   "edit"->CreateRecipeScreen(recipes.getOrNull(edit),{page="recipes"}){r->if(edit in recipes.indices)recipes[edit]=r;persist();page="recipes"}
+   "detail"->selected?.let{RecipeDetailScreen(it){page="recipes"}}
+   "settings"->SettingsScreen{page="recipes"}
+   else->RecipeHome(recipes,{edit=-1;page="create"},{page="settings"},{selected=it;page="detail"},{edit=recipes.indexOf(it);page="edit"},{recipes.remove(it);persist()})
+  }
+ }}
 }
 
 @Composable
-private fun RecipeCard(recipe: Recipe) {
-    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(Color.White)) {
-        if (recipe.photo != null) {
-            AndroidView(factory = { context -> ImageView(context).apply { scaleType = ImageView.ScaleType.CENTER_CROP; setImageURI(recipe.photo) } }, modifier = Modifier.fillMaxWidth().height(168.dp))
-        } else {
-            Box(Modifier.fillMaxWidth().height(168.dp).background(
-                when (recipe.name.lowercase()) {
-                    "cake" -> Color(0xFFB78A6B)
-                    "lasagne" -> Color(0xFFB96C38)
-                    else -> Color(0xFF8D7259)
-                }
-            ), contentAlignment = Alignment.Center) {
-                Text(when (recipe.name.lowercase()) { "cake" -> "🍰"; "lasagne" -> "🍝"; else -> "🍝" }, fontSize = 58.sp)
-            }
-        }
-        Text(recipe.name, Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp), color = Navy, fontSize = 16.sp, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
-    }
+private fun RecipeCard(recipe:Recipe,onOpen:()->Unit,onEdit:()->Unit,onDelete:()->Unit){
+ var menu by remember{mutableStateOf(false)}
+ Box {
+  Column(Modifier.fillMaxWidth().combinedClickable(onClick=onOpen,onLongClick={menu=true})){
+   Box(Modifier.fillMaxWidth().height(168.dp).clip(RoundedCornerShape(16.dp)).border(1.dp,Line,RoundedCornerShape(16.dp))){
+    if(recipe.photo!=null) AndroidView(factory={ctx->ImageView(ctx).apply{scaleType=ImageView.ScaleType.CENTER_CROP;setImageURI(recipe.photo)}},modifier=Modifier.fillMaxSize())
+    else Box(Modifier.fillMaxSize().background(Panel),contentAlignment=Alignment.Center){Text("Фото не добавлено",color=Color.Gray)}
+   }
+   Text(recipe.name,Modifier.fillMaxWidth().padding(top=9.dp,bottom=5.dp),color=Color.White,fontSize=16.sp,fontWeight=FontWeight.Bold,maxLines=2,overflow=TextOverflow.Ellipsis)
+  }
+  DropdownMenu(expanded=menu,onDismissRequest={menu=false},modifier=Modifier.background(Panel)){
+   DropdownMenuItem(text={Text("Изменить",color=Color.White)},onClick={menu=false;onEdit()})
+   DropdownMenuItem(text={Text("Удалить",color=Color(0xFFFF7777))},onClick={menu=false;onDelete()})
+  }
+ }
 }
 
 @Composable
-private fun CreateRecipeScreen(onBack: () -> Unit, onSave: (Recipe) -> Unit) {
-    var name by remember { mutableStateOf("") }
-    var photo by remember { mutableStateOf<Uri?>(null) }
-    val ingredients = remember { mutableStateListOf("") }
-    val steps = remember { mutableStateListOf("") }
-    val picker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { photo = it }
+private fun CreateRecipeScreen(initial: Recipe?, onBack: () -> Unit, onSave: (Recipe) -> Unit) {
+    var name by remember(initial) { mutableStateOf(initial?.name ?: "") }
+    var photo by remember(initial) { mutableStateOf(initial?.photo) }
+    val ingredients = remember(initial) { mutableStateListOf<String>().apply { addAll(initial?.ingredients ?: listOf("")); if(isEmpty())add("") } }
+    val steps = remember(initial) { mutableStateListOf<String>().apply { addAll(initial?.steps ?: listOf("")); if(isEmpty())add("") } }
+    val ctx=LocalContext.current
+    val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> if(uri!=null){try{ctx.contentResolver.takePersistableUriPermission(uri,android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION)}catch(_:Exception){};photo=uri} }
     Column(Modifier.fillMaxSize().background(Ink)) {
         Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = 36.dp, bottom = 16.dp), verticalAlignment = Alignment.CenterVertically) {
             Text("‹", color = Color.White, fontSize = 34.sp, modifier = Modifier.clickable { onBack() })
             Spacer(Modifier.width(14.dp))
-            Text("Новый рецепт", color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.Bold)
+            Text(if(initial==null) "Новый рецепт" else "Изменить рецепт", color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.Bold)
         }
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 22.dp)) {
             SectionLabel("Фото")
-            Box(Modifier.fillMaxWidth().height(145.dp).clip(RoundedCornerShape(18.dp)).border(1.dp, Line, RoundedCornerShape(18.dp)).clickable { picker.launch("image/*") }, contentAlignment = Alignment.Center) {
+            Box(Modifier.fillMaxWidth().height(145.dp).clip(RoundedCornerShape(18.dp)).border(1.dp, Line, RoundedCornerShape(18.dp)).clickable { picker.launch(arrayOf("image/*")) }, contentAlignment = Alignment.Center) {
                 if (photo != null) AndroidView(factory = { context -> ImageView(context).apply { scaleType = ImageView.ScaleType.CENTER_CROP; setImageURI(photo) } }, modifier = Modifier.fillMaxSize())
                 else Text("+", color = Color.White, fontSize = 38.sp)
             }
@@ -138,6 +148,19 @@ private fun CreateRecipeScreen(onBack: () -> Unit, onSave: (Recipe) -> Unit) {
             Spacer(Modifier.height(24.dp))
         }
     }
+}
+
+@Composable
+private fun RecipeDetailScreen(recipe:Recipe,onBack:()->Unit){
+ Column(Modifier.fillMaxSize().background(Ink).verticalScroll(rememberScrollState())){
+  Row(Modifier.fillMaxWidth().padding(start=20.dp,end=20.dp,top=36.dp,bottom=16.dp),verticalAlignment=Alignment.CenterVertically){
+   Text("‹",color=Color.White,fontSize=34.sp,modifier=Modifier.clickable{onBack()});Spacer(Modifier.width(14.dp));Text("Рецепт",color=Color.White,fontSize=22.sp,fontWeight=FontWeight.Bold)
+  }
+  if(recipe.photo!=null)AndroidView(factory={ctx->ImageView(ctx).apply{scaleType=ImageView.ScaleType.CENTER_CROP;setImageURI(recipe.photo)}},modifier=Modifier.fillMaxWidth().height(250.dp))
+  Text(recipe.name,Modifier.padding(22.dp),color=Color.White,fontSize=26.sp,fontWeight=FontWeight.Bold)
+  if(recipe.ingredients.isNotEmpty()){SectionLabel("Ингредиенты");recipe.ingredients.forEachIndexed{i,s->Text("${i+1}.  $s",Modifier.padding(horizontal=22.dp,vertical=6.dp),color=Color.White,fontSize=16.sp)}}
+  if(recipe.steps.isNotEmpty()){Spacer(Modifier.height(18.dp));SectionLabel("Приготовление");recipe.steps.forEachIndexed{i,s->Text("${i+1}.  $s",Modifier.padding(horizontal=22.dp,vertical=7.dp),color=Color.White,fontSize=16.sp)}}
+ }
 }
 
 @Composable
@@ -186,7 +209,7 @@ private fun SettingsScreen(onBack: () -> Unit) {
         }
     }
 }@Composable
-private fun RecipeHome(recipes: List<Recipe>, onCreate: () -> Unit, onSettings: () -> Unit) {
+private fun RecipeHome(recipes: List<Recipe>, onCreate: () -> Unit, onSettings: () -> Unit, onOpen:(Recipe)->Unit, onEdit:(Recipe)->Unit, onDelete:(Recipe)->Unit) {
     var query by remember { mutableStateOf("") }
     Column(Modifier.fillMaxSize().background(Color.Black)) {
         Column(Modifier.fillMaxWidth().padding(start = 22.dp, end = 22.dp, top = 54.dp, bottom = 18.dp)) {
@@ -214,7 +237,7 @@ private fun RecipeHome(recipes: List<Recipe>, onCreate: () -> Unit, onSettings: 
                 }
             } else {
                 LazyVerticalGrid(columns = GridCells.Fixed(2), modifier = Modifier.weight(1f), contentPadding = PaddingValues(bottom = 18.dp), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    items(filtered) { recipe -> RecipeCard(recipe) }
+                    items(filtered) { recipe -> RecipeCard(recipe,{onOpen(recipe)},{onEdit(recipe)},{onDelete(recipe)}) }
                 }
             }
         }
