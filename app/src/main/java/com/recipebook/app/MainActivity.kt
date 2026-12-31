@@ -8,6 +8,16 @@ import androidx.activity.compose.setContent
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.*
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Restaurant
+import androidx.compose.material.icons.outlined.Settings
+import androidx.compose.material3.Icon
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
@@ -27,19 +37,19 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.*
 import androidx.compose.ui.viewinterop.AndroidView
 
-private val Ink = Color(0xFF17191B)
-private val Panel = Color(0xFF292C2F)
-private val Line = Color(0xFF777B80)
-private val Orange = Color(0xFFC96B35)
-private val Cream = Color(0xFFF4F0EB)
-private val Navy = Color(0xFF203344)
+private val Ink = Color(0xFF000000)
+private val Panel = Color(0xFF292929)
+private val Line = Color(0xFF858585)
+private val Orange = Color(0xFF777777)
+private val Cream = Color(0xFF000000)
+private val Navy = Color(0xFFEDEDED)
 
 private data class Recipe(val name: String, val photo: Uri? = null, val ingredients: List<String> = emptyList(), val steps: List<String> = emptyList())
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        window.statusBarColor = android.graphics.Color.rgb(201,107,53)
+        window.statusBarColor = android.graphics.Color.BLACK
         window.navigationBarColor = android.graphics.Color.BLACK
         setContent { RecipeBookApp() }
     }
@@ -52,7 +62,7 @@ private fun RecipeBookApp() {
         Recipe("Cake"), Recipe("Lasagne"), Recipe("Spaghetti Bolognese")
     ) }
     MaterialTheme {
-        Box(Modifier.fillMaxSize().background(Cream)) {
+        Box(Modifier.fillMaxSize().background(Color.Black)) {
             when (page) {
                 "create" -> CreateRecipeScreen(
                     onBack = { page = "recipes" },
@@ -70,7 +80,7 @@ private fun RecipeHome(recipes: List<Recipe>, onCreate: () -> Unit, onSettings: 
     var query by remember { mutableStateOf("") }
     Column(Modifier.fillMaxSize()) {
         Column(
-            Modifier.fillMaxWidth().background(Orange).padding(start = 22.dp, end = 22.dp, top = 28.dp, bottom = 22.dp)
+            Modifier.fillMaxWidth().background(Color(0xFF777777)).padding(start = 22.dp, end = 22.dp, top = 28.dp, bottom = 22.dp)
         ) {
             Text("Рецепты", color = Color.White, fontSize = 30.sp, fontWeight = FontWeight.Bold)
             Spacer(Modifier.height(16.dp))
@@ -215,9 +225,9 @@ private fun NumberedInput(number: Int, value: String, onChange: (String) -> Unit
 @Composable
 private fun AddRow(label: String, onClick: () -> Unit) {
     Row(Modifier.clickable { onClick() }.padding(vertical = 5.dp), verticalAlignment = Alignment.CenterVertically) {
-        Text("+", color = Orange, fontSize = 23.sp, fontWeight = FontWeight.Bold)
+        Text("+", color = Color(0xFFBBBBBB), fontSize = 23.sp, fontWeight = FontWeight.Bold)
         Spacer(Modifier.width(8.dp))
-        Text(label, color = Color(0xFFD58A5B), fontSize = 14.sp)
+        Text(label, color = Color(0xFFBBBBBB), fontSize = 14.sp)
     }
 }
 
@@ -230,4 +240,73 @@ private fun SettingsScreen(onBack: () -> Unit) {
             Text("Настройки", color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.Bold)
         }
     }
+}@Composable
+private fun RecipeHome(recipes: List<Recipe>, onCreate: () -> Unit, onSettings: () -> Unit) {
+    var query by remember { mutableStateOf("") }
+    Column(Modifier.fillMaxSize().background(Color.Black)) {
+        Column(Modifier.fillMaxWidth().padding(start = 22.dp, end = 22.dp, top = 54.dp, bottom = 18.dp)) {
+            Text("Рецепты", color = Color.White, fontSize = 30.sp, fontWeight = FontWeight.Bold)
+            Spacer(Modifier.height(8.dp))
+            Text("${recipes.size} saved", color = Color(0xFFAAAAAA), fontSize = 14.sp)
+        }
+        Column(Modifier.weight(1f).fillMaxWidth().padding(horizontal = 16.dp)) {
+            Row(
+                Modifier.fillMaxWidth().height(54.dp).clip(RoundedCornerShape(22.dp)).background(Color(0xFF292929)).border(1.dp, Color(0xFF555555), RoundedCornerShape(22.dp)).padding(horizontal = 16.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text("⌕", fontSize = 28.sp, color = Color(0xFFCCCCCC))
+                Spacer(Modifier.width(12.dp))
+                BasicTextField(value = query, onValueChange = { query = it }, modifier = Modifier.weight(1f), singleLine = true, textStyle = androidx.compose.ui.text.TextStyle(color = Color.White, fontSize = 16.sp), decorationBox = { inner ->
+                    if (query.isEmpty()) Text("Поиск рецептов...", color = Color(0xFFAAAAAA), fontSize = 16.sp)
+                    inner()
+                })
+            }
+            Spacer(Modifier.height(18.dp))
+            val filtered = recipes.filter { it.name.contains(query, ignoreCase = true) }
+            if (filtered.isEmpty()) {
+                Box(Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.Center) {
+                    Text("пока нет рецептов", color = Color(0xFF888888), fontSize = 16.sp)
+                }
+            } else {
+                LazyVerticalGrid(columns = GridCells.Fixed(2), modifier = Modifier.weight(1f), contentPadding = PaddingValues(bottom = 18.dp), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    items(filtered) { recipe -> RecipeCard(recipe) }
+                }
+            }
+        }
+        Box(Modifier.fillMaxWidth().height(92.dp), contentAlignment = Alignment.Center) {
+            Row(
+                Modifier.fillMaxWidth().padding(horizontal = 26.dp).height(60.dp).clip(RoundedCornerShape(40.dp))
+                    .background(Panel).border(1.dp, Color(0xFF858585), RoundedCornerShape(40.dp)).padding(horizontal = 34.dp),
+                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                SmoothPress(onClick = {}) {
+                    Icon(Icons.Outlined.Restaurant, contentDescription = "Рецепты", tint = Color.White, modifier = Modifier.size(27.dp))
+                }
+                Spacer(Modifier.width(58.dp))
+                SmoothPress(onClick = onSettings) {
+                    Icon(Icons.Outlined.Settings, contentDescription = "Настройки", tint = Color.White, modifier = Modifier.size(27.dp))
+                }
+            }
+            SmoothPress(onClick = onCreate, modifier = Modifier.size(66.dp).clip(CircleShape).background(Color(0xFF777777)).border(3.dp, Color.Black, CircleShape)) {
+                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                    Text("+", color = Color.White, fontSize = 38.sp, fontWeight = FontWeight.Light)
+                }
+            }
+        }
+    }
 }
+
+@Composable
+private fun SmoothPress(
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    content: @Composable () -> Unit
+) {
+    val interaction = remember { MutableInteractionSource() }
+    val pressed by interaction.collectIsPressedAsState()
+    val scale by animateFloatAsState(if (pressed) 0.91f else 1f, animationSpec = spring(dampingRatio = 0.55f, stiffness = 500f), label = "pressScale")
+    Box(modifier.graphicsLayer { scaleX = scale; scaleY = scale }.clickable(interactionSource = interaction, indication = ripple(), onClick = onClick), contentAlignment = Alignment.Center) {
+        content()
+    }
+}
+
