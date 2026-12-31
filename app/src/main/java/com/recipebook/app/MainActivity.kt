@@ -58,9 +58,7 @@ class MainActivity : ComponentActivity() {
 @Composable
 private fun RecipeBookApp() {
     var page by remember { mutableStateOf("recipes") }
-    val recipes = remember { mutableStateListOf(
-        Recipe("Cake"), Recipe("Lasagne"), Recipe("Spaghetti Bolognese")
-    ) }
+    val recipes = remember { mutableStateListOf<Recipe>() }
     MaterialTheme {
         Box(Modifier.fillMaxSize().background(Color.Black)) {
             when (page) {
@@ -103,7 +101,7 @@ private fun CreateRecipeScreen(onBack: () -> Unit, onSave: (Recipe) -> Unit) {
     val steps = remember { mutableStateListOf("") }
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { photo = it }
     Column(Modifier.fillMaxSize().background(Ink)) {
-        Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = 36.dp, bottom = 16.dp), verticalAlignment = Alignment.CenterVertically) {
             Text("‹", color = Color.White, fontSize = 34.sp, modifier = Modifier.clickable { onBack() })
             Spacer(Modifier.width(14.dp))
             Text("Новый рецепт", color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.Bold)
@@ -220,7 +218,7 @@ private fun RecipeHome(recipes: List<Recipe>, onCreate: () -> Unit, onSettings: 
                 }
             }
         }
-        Box(Modifier.fillMaxWidth().height(92.dp), contentAlignment = Alignment.Center) {
+        Box(Modifier.fillMaxWidth().navigationBarsPadding().height(112.dp), contentAlignment = Alignment.Center) {
             Row(
                 Modifier.fillMaxWidth().padding(horizontal = 26.dp).height(60.dp).clip(RoundedCornerShape(40.dp))
                     .background(Panel).border(1.dp, Color(0xFF858585), RoundedCornerShape(40.dp)).padding(horizontal = 34.dp),
